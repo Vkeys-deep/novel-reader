@@ -134,7 +134,7 @@ function openSet(o){$('#set').classList.toggle('open',!!o)}
 /* ---------- load ---------- */
 /* >>> ISI DUA BARIS INI <<< */
 const API_URL='https://script.google.com/macros/s/AKfycbwbq4ll4M1-UrC90BczvKBUyGBKD9DRzWgoJHSKPXv96b8v5RhWloU-Lnt2WwXKgqE/exec';   // URL Web App Apps Script (berakhiran /exec)
-const API_KEY='';                             // samakan dengan API_KEY di Code.gs (boleh kosong)
+const API_KEY='989900Loop';                             // samakan dengan API_KEY di Code.gs (boleh kosong)
 async function api(q){
   const u=new URL(API_URL);
   Object.entries(Object.assign({k:API_KEY},q)).forEach(([a,b])=>u.searchParams.set(a,b));
@@ -218,7 +218,7 @@ function render(res){
 
 /* ---------- suara ---------- */
 const PIPER='piper',PIPER_VOICE='id_ID-news_tts-medium';
-let piperMod=null,piperReady=false,pcache={};const pa=new Audio();
+let piperMod=null,piperReady=false,piperFailed=false,piperErr='',pcache={};const pa=new Audio();
 function initVoices(){
   const load=()=>{
     const all=speechSynthesis.getVoices();
@@ -232,20 +232,30 @@ function initVoices(){
   };
   load();speechSynthesis.onvoiceschanged=load;
 }
+const PIPER_SRC=['https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.4/+esm','https://esm.sh/@mintplex-labs/piper-tts-web@1.0.4'];
+function piperFail(e){piperFailed=true;piperErr=String(e&&e.message||e);console.error('Piper gagal:',e);return false}
 async function ensurePiper(){
   if(piperReady)return true;
-  try{
-    setStatus('Memuat Piper…');
-    piperMod=await import('https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.4/+esm');
-    const st=await piperMod.stored();
-    if(!st.includes(PIPER_VOICE))await piperMod.download(PIPER_VOICE,p=>setStatus('Mengunduh model suara… '+Math.round(p.loaded*100/p.total)+'%'));
-    piperReady=true;return true;
-  }catch(e){setStatus('Piper gagal: '+(e&&e.message||e));return false}
+  let err=null;
+  for(const src of PIPER_SRC){
+    try{
+      setStatus('Memuat Piper…');
+      const m=await import(src);
+      const st=await m.stored();
+      if(!st.includes(PIPER_VOICE))await m.download(PIPER_VOICE,p=>setStatus('Mengunduh model suara… '+(p.total?Math.round(p.loaded*100/p.total)+'%':'')));
+      setStatus('Menguji Piper…');
+      await m.predict({text:'Halo.',voiceId:PIPER_VOICE}); // uji sekali sebelum dipakai
+      piperMod=m;piperReady=true;return true;
+    }catch(e){err=e;console.error('Piper ('+src+')',e)}
+  }
+  return piperFail(err);
 }
-const voiceFor=u=>(u.type==='dialog'||u.type==='thought'||u.type==='radio')?(P.dvoice||P.voice):P.voice;
+const fallbackVoice=()=>{const v=voices.find(v=>/natural|google/i.test(v.name))||voices[0];return v?v.name:'__none'};
+const voiceFor=u=>{const n=(u.type==='dialog'||u.type==='thought'||u.type==='radio')?(P.dvoice||P.voice):P.voice;return(n===PIPER&&piperFailed)?fallbackVoice():n};
+function unlock(){if(P.voice===PIPER||P.dvoice===PIPER){pa.src='data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';pa.play().catch(()=>{})}}
 const synth=i=>{const u=units[i];if(!u||!u.say)return null;return pcache[i]||(pcache[i]=piperMod.predict({text:u.say,voiceId:PIPER_VOICE}))};
 async function speakPiper(u,st,tk){
-  if(!piperReady){const ok=await ensurePiper();if(tk!==token)return;if(!ok){pause();return}}
+  if(!piperReady){const ok=await ensurePiper();if(tk!==token)return;if(!ok){speak(tk);return}}
   const i=ui;
   try{
     const blob=await synth(i);if(tk!==token||!playing)return;
@@ -254,7 +264,7 @@ async function speakPiper(u,st,tk){
     pa.preservesPitch=true;pa.playbackRate=Math.min(2.5,P.rate*st.r);
     const done=()=>{if(tk!==token||!playing)return;pa.onended=pa.onerror=null;delete pcache[i];const g=gapAfter(i);ui=i+1;setTimeout(()=>speak(tk),g)};
     pa.onended=done;pa.onerror=done;await pa.play().catch(done);
-  }catch(e){if(tk===token){ui=i+1;speak(tk)}}
+  }catch(e){piperFail(e);if(tk===token){ui=i;speak(tk)}}
 }
 const getV=n=>voices.find(v=>v.name===n)||null;
 const STYLE={narr:{p:1,r:1},dialog:{p:1.18,r:1.04},thought:{p:.82,r:.9},radio:{p:1.05,r:1.12},sys:{p:.7,r:1}};
@@ -269,7 +279,7 @@ function gapAfter(i){
 function start(i){
   if(!units.length)return;
   speechSynthesis.cancel();pa.pause();token++;ui=Math.max(0,Math.min(i,units.length-1));playing=true;keepPlaying=true;
-  ui_state();wl(true);speak(token);
+  ui_state();wl(true);unlock();speak(token);
 }
 function resume(){if(playing)start(ui)}
 function speak(tk){
@@ -327,7 +337,7 @@ function centerEl(el){
 function setInfo(){
   const t=units.filter(u=>u.type!=='break');const n=units.slice(0,ui).filter(u=>u.type!=='break').length;
   const lab={narr:'Narasi',dialog:'Dialog',thought:'Pikiran',radio:'Radio',sys:'Sistem',break:'Jeda adegan'};
-  $('#ps').textContent=units[ui]?`${lab[units[ui].type]} • ${Math.min(n+1,t.length)}/${t.length}`:'';
+  $('#ps').textContent=(units[ui]?`${lab[units[ui].type]} • ${Math.min(n+1,t.length)}/${t.length}`:'')+(piperFailed?` ⚠ Piper gagal, pakai suara perangkat (${piperErr.slice(0,70)})`:'');
   $('#pt').textContent=playing?(units[ui]?units[ui].say.slice(0,60)||'…':'Selesai'):(keepPlaying?'Memuat bab…':'Siap membaca');
 }
 function ui_state(){$('#pp').textContent=playing?'⏸':'▶';setInfo()}
