@@ -234,13 +234,27 @@ function initVoices(){
 }
 const PIPER_SRC=['https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.4/+esm','https://esm.sh/@mintplex-labs/piper-tts-web@1.0.4'];
 function piperFail(e){piperFailed=true;piperErr=String(e&&e.message||e);console.error('Piper gagal:',e);return false}
+const HF_ID='https://huggingface.co/rhasspy/piper-voices/resolve/main/id/id_ID/news_tts/medium/id_ID-news_tts-medium';
+function patchHF(){ // library memakai mirror lama (Juli 2024) tanpa suara Indonesia -> arahkan ke repo resmi rhasspy
+  if(window._hfPatched)return;window._hfPatched=true;
+  const fix=u=>String(u).replace('huggingface.co/diffusionstudio/piper-voices/resolve/main/id/','huggingface.co/rhasspy/piper-voices/resolve/main/id/');
+  const of=window.fetch;window.fetch=(a,b)=>of((typeof a==='string'||a instanceof URL)?fix(a):a,b);
+  const oo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u,...r){return oo.call(this,m,fix(u),...r)};
+}
 async function ensurePiper(){
   if(piperReady)return true;
   let err=null;
+  try{
+    setStatus('Memeriksa model Piper…');
+    const r=await fetch(HF_ID+'.onnx.json');
+    if(!r.ok)throw new Error('Model suara Indonesia tidak ditemukan di Hugging Face (HTTP '+r.status+')');
+    await r.json();patchHF();
+  }catch(e){return piperFail(e)}
   for(const src of PIPER_SRC){
     try{
       setStatus('Memuat Piper…');
       const m=await import(src);
+      if(m.PATH_MAP){const ex=Object.values(m.PATH_MAP)[0]||'';const b='id/id_ID/news_tts/medium/id_ID-news_tts-medium';m.PATH_MAP[PIPER_VOICE]=ex.endsWith('.onnx')?b+'.onnx':b}
       const st=await m.stored();
       if(!st.includes(PIPER_VOICE))await m.download(PIPER_VOICE,p=>setStatus('Mengunduh model suara… '+(p.total?Math.round(p.loaded*100/p.total)+'%':'')));
       setStatus('Menguji Piper…');
