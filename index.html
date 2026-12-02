@@ -63,30 +63,71 @@ input[type=range]{width:100%;accent-color:var(--pri)}
 .tg{display:flex;justify-content:space-between;align-items:center;font-size:.88rem;font-weight:600;margin-bottom:12px}
 .tg input{width:20px;height:20px;accent-color:var(--pri)}
 .hint{font-size:.72rem;color:var(--mut);line-height:1.5}
+
+/* ===== tampilan ala aplikasi komik ===== */
+body{padding-top:84px;padding-bottom:190px;touch-action:manipulation}
+header{position:fixed;top:max(10px,env(safe-area-inset-top));left:12px;right:12px;max-width:736px;margin:0 auto;border:1px solid var(--bd);border-radius:20px;background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(14px);box-shadow:0 10px 30px -10px rgba(0,0,0,.35);transition:transform .3s,opacity .3s}
+.hd{padding:8px 10px 8px 16px}
+.pill{border:0;background:var(--bg);border-radius:18px;padding:9px 14px;font-weight:700;font-size:.82rem;white-space:nowrap}
+#dock{position:fixed;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom));z-index:60;display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 12px;transition:transform .3s,opacity .3s;pointer-events:none}
+#dock>*{pointer-events:auto}
+body.hide header{transform:translateY(-140%);opacity:0}
+body.hide #dock{transform:translateY(160%);opacity:0}
+#chip{max-width:92%;background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(12px);border:1px solid var(--bd);border-radius:14px;padding:5px 12px;text-align:center;line-height:1.3}
+#chip .t{font-size:.76rem;font-weight:700;max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chip .s{font-size:.68rem;color:var(--mut)}
+.crow{display:flex;gap:10px;align-items:center;justify-content:center}
+.cb{width:46px;height:46px;border-radius:50%;border:1px solid var(--bd);background:color-mix(in srgb,var(--card) 90%,transparent);backdrop-filter:blur(12px);font-size:1.05rem;box-shadow:0 6px 18px -6px rgba(0,0,0,.4)}
+.cb.main{background:var(--pri);color:#fff;border-color:var(--pri);width:54px;height:54px;font-size:1.3rem}
+.cb.spd{width:auto;min-width:50px;border-radius:23px;padding:0 10px;font-size:.8rem;font-weight:700}
+.bar2{width:100%;max-width:520px;display:flex;align-items:center;gap:8px}
+.bar2 .cb{width:42px;height:42px;flex:none}
+.bar2 .cb:disabled{opacity:.35}
+.sl{flex:1;display:flex;align-items:center;gap:8px;background:color-mix(in srgb,var(--card) 90%,transparent);backdrop-filter:blur(12px);border:1px solid var(--bd);border-radius:26px;padding:0 14px;height:46px;font-size:.72rem;font-weight:700;color:var(--mut);box-shadow:0 6px 18px -6px rgba(0,0,0,.4)}
+.sl input{flex:1;min-width:0}
+.pn.top{margin:0 0 6px}
+#chs{position:fixed;inset:0;z-index:85;display:none;background:rgba(0,0,0,.5)}
+#chs.open{display:block}
+#chs .sheet{padding:16px 14px 22px}
+.chi{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;cursor:pointer;font-weight:600;font-size:.92rem}
+.chi:hover{background:var(--bg)}.chi.cur{background:var(--bg);box-shadow:inset 3px 0 0 var(--pri)}
+.chi small{display:block;font-weight:500;color:var(--mut);font-size:.74rem}
+.chn{flex:none;width:42px;height:42px;border-radius:12px;background:var(--bg);display:grid;place-items:center;font-size:.78rem;color:var(--pri);font-weight:700}
 </style>
 </head>
 <body>
 <div id="bar"></div>
 <header><div class="hd">
   <div class="brand" id="brand">📖 Novel Reader</div>
-  <button class="ib" onclick="openSet(1)">Aa ⚙</button>
+  <button class="pill" id="chpill" onclick="openCh(1)">Bab ⌄</button>
 </div></header>
 
 <main><div class="card">
-  <select id="dd" onchange="goto(+this.value)"></select>
+  <div class="pn top"><button class="pv" onclick="nav(-1)">← Sebelumnya</button><button class="nx" onclick="nav(1)">Berikutnya →</button></div>
   <h1 id="ttl">Memuat…</h1>
   <div class="sub" id="sub"></div><hr>
   <div id="text"><div class="skl" style="width:100%"></div><div class="skl" style="width:92%"></div><div class="skl" style="width:96%"></div></div>
-  <div class="pn"><button id="pv" onclick="nav(-1)">← Sebelumnya</button><button id="nx" onclick="nav(1)">Berikutnya →</button></div>
+  <div class="pn"><button class="pv" onclick="nav(-1)">← Sebelumnya</button><button class="nx" onclick="nav(1)">Berikutnya →</button></div>
 </div></main>
 
-<div id="player">
-  <button class="pb" onclick="skip(-1)" title="Paragraf sebelumnya">⏮</button>
-  <button class="pb main" id="pp" onclick="toggle()" title="Putar / jeda (Spasi)">▶</button>
-  <button class="pb" onclick="skip(1)" title="Paragraf berikutnya">⏭</button>
-  <div class="info"><div class="t" id="pt">Siap membaca</div><div class="s" id="ps">Ketuk ▶ untuk mulai</div></div>
-  <button class="pb spd" id="spd" onclick="cycleRate()" title="Kecepatan baca">1×</button>
+<div id="dock">
+  <div id="chip"><div class="t" id="pt">Siap membaca</div><div class="s" id="ps">Ketuk ▶ untuk mulai</div></div>
+  <div class="crow">
+    <button class="cb" onclick="openSet(1)" title="Pengaturan">⚙</button>
+    <button class="cb" onclick="openCh(1)" title="Daftar bab">☰</button>
+    <button class="cb" onclick="skip(-1)" title="Paragraf sebelumnya">⏮</button>
+    <button class="cb main" id="pp" onclick="toggle()" title="Putar / jeda (Spasi)">▶</button>
+    <button class="cb" onclick="skip(1)" title="Paragraf berikutnya">⏭</button>
+    <button class="cb spd" id="spd" onclick="cycleRate()" title="Kecepatan baca">1×</button>
+  </div>
+  <div class="bar2">
+    <button class="cb pv" onclick="nav(-1)" title="Bab sebelumnya">‹</button>
+    <div class="sl"><span id="sl1">0</span><input type="range" id="sl" min="0" max="0" value="0" oninput="seek(+this.value)"><span id="sl2">0</span></div>
+    <button class="cb nx" onclick="nav(1)" title="Bab berikutnya">›</button>
+  </div>
 </div>
+
+<div id="chs" onclick="if(event.target===this)openCh(0)"><div class="sheet"><h3>Daftar bab <button class="ib" onclick="openCh(0)">Tutup</button></h3><div id="chl"></div></div></div>
 
 <div id="set" onclick="if(event.target===this)openSet(0)"><div class="sheet">
   <h3>Pengaturan <button class="ib" onclick="openSet(0)">Tutup</button></h3>
@@ -107,7 +148,7 @@ input[type=range]{width:100%;accent-color:var(--pri)}
   <div class="tg">Warnai dialog &amp; pikiran<input type="checkbox" id="color" onchange="setP('color',this.checked)"></div>
   <div class="tg">Auto-scroll (teks aktif di tengah)<input type="checkbox" id="scroll" onchange="setP('scroll',this.checked)"></div>
   <div class="tg">Lanjut otomatis ke bab berikutnya<input type="checkbox" id="auto" onchange="setP('auto',this.checked)"></div>
-  <div class="hint">Tips: saat suara berjalan, ketuk kalimat mana pun untuk lompat ke sana.</div>
+  <div class="hint">Tips: ketuk layar sekali untuk menyembunyikan/menampilkan tombol. Ketuk dua kali pada kalimat untuk mulai membaca dari sana.</div>
 </div></div>
 
 <script>
@@ -135,8 +176,8 @@ function openSet(o){$('#set').classList.toggle('open',!!o)}
 
 /* ---------- load ---------- */
 /* >>> ISI DUA BARIS INI <<< */
-const API_URL='https://script.google.com/macros/s/AKfycbwbq4ll4M1-UrC90BczvKBUyGBKD9DRzWgoJHSKPXv96b8v5RhWloU-Lnt2WwXKgqE/exec';   // URL Web App Apps Script (berakhiran /exec)
-const API_KEY='989900Loop';                                             // samakan dengan API_KEY di Code.gs (boleh kosong)
+const API_URL='https://script.google.com/macros/s/AKfycbwbq4ll4M1-UrC90BczvKBUyGBKD9DRzWgoJHSKPXv96b8v5RhWloU-Lnt2WwXKgqE/exec';
+const API_KEY='989900Loop'; // harus sama dengan API_KEY di Code.gs
 async function api(q){
   const u=new URL(API_URL);
   Object.entries(Object.assign({k:API_KEY},q)).forEach(([a,b])=>u.searchParams.set(a,b));
@@ -152,13 +193,13 @@ const setStatus=t=>{$('#ps').textContent=t};
 function fail(m){$('#ttl').textContent='Gagal memuat';$('#text').innerHTML='<p style="color:#dc2626">'+esc(m||'Error')+'</p>'}
 function initList(list){
   if(!list||!list.length)return fail('Tidak ada bab. Jalankan menu "Sync bab dari Google Doc" di Sheet.');
-  chapters=list;$('#dd').innerHTML=list.map((c,i)=>`<option value="${i}">${esc(c.title)}</option>`).join('');
+  chapters=list;
   const s=parseInt(ls('nv_ch'));goto(s>=0&&s<list.length?s:0);
 }
 function goto(i,autoplay){
   stopAll(true);cur=i;const c=chapters[i];
-  $('#dd').value=i;$('#ttl').textContent=c.title;$('#sub').textContent=`Bab ${i+1} dari ${chapters.length}`;
-  $('#pv').disabled=i===0;$('#nx').disabled=i===chapters.length-1;ls('nv_ch',i);
+  $('#ttl').textContent=c.title;$('#chpill').textContent='Bab '+(i+1)+' ⌄';buildCh();$('#sub').textContent=`Bab ${i+1} dari ${chapters.length}`;
+  document.querySelectorAll('.pv').forEach(b=>b.disabled=i===0);document.querySelectorAll('.nx').forEach(b=>b.disabled=i===chapters.length-1);ls('nv_ch',i);
   $('#text').innerHTML='<div class="skl" style="width:100%"></div><div class="skl" style="width:92%"></div><div class="skl" style="width:96%"></div>';
   api({action:'chapter',id:c.id}).then(r=>{
     if(i!==cur)return;if(!r.ok)return fail(r.error);render(r);window.scrollTo(0,0);if(autoplay)start(0);
@@ -199,22 +240,24 @@ function chunk(x){ // pecah per kalimat (maks ±220 karakter) agar TTS stabil & 
   });
   if(b.trim())out.push(b);return out;
 }
+let PI=0;
 function render(res){
-  units=[];const box=$('#text');box.innerHTML='';
+  units=[];PI=0;const box=$('#text');box.innerHTML='';
   res.paragraphs.forEach(txt=>{
-    const toks=tokenize(txt);if(!toks.length)return;
-    if(toks[0].t==='break'){const d=document.createElement('div');d.className='brk';d.textContent='✦ ✦ ✦';box.appendChild(d);units.push({el:d,p:d,type:'break',say:''});return}
+    const toks=tokenize(txt);if(!toks.length)return;const pi=++PI;
+    if(toks[0].t==='break'){const d=document.createElement('div');d.className='brk';d.textContent='✦ ✦ ✦';box.appendChild(d);units.push({el:d,p:d,type:'break',say:'',pi:pi});return}
     const p=document.createElement('p');
     toks.forEach(tk=>{
       const seg=document.createElement('span');seg.className='seg '+tk.t;
       if(tk.t==='radio'||tk.t==='sys')p.classList.add('has-'+(tk.t==='radio'?'radio':'sys'));
       chunk(tk.x).forEach(c=>{
         const u=document.createElement('span');u.className='u';u.textContent=c;seg.appendChild(u);
-        const say=sayText(tk.t,c).trim();units.push({el:u,p:p,type:tk.t,say:say,seg:seg});
+        const say=sayText(tk.t,c).trim();units.push({el:u,p:p,type:tk.t,say:say,seg:seg,pi:pi});
       });p.appendChild(seg);
     });box.appendChild(p);
   });
-  units.forEach((u,i)=>{if(u.type!=='break')u.el.onclick=()=>{if(playing||keepPlaying)start(i)}});
+  units.forEach((u,i)=>{if(u.type!=='break')u.el.ondblclick=()=>{getSelection().removeAllRanges();start(i)}});
+  initSlider();
   ui=0;pcache={};setInfo();
 }
 
@@ -364,18 +407,48 @@ function mark(u){
   lastP=u.p;setInfo();
 }
 function centerEl(el){
-  const h=document.querySelector('header').offsetHeight,pl=$('#player').offsetHeight+28;
+  const hid=document.body.classList.contains('hide');
+  const h=hid?0:document.querySelector('header').offsetHeight+14,pl=hid?0:$('#dock').offsetHeight+10;
   const r=el.getBoundingClientRect();const area=innerHeight-h-pl;
   const top=r.top+scrollY-(h+area/2-r.height/2);
   window.scrollTo({top:Math.max(0,top),behavior:'smooth'});
 }
 function setInfo(){
+  if(typeof syncSlider==='function'&&playing)syncSlider();
+  $('#ps').title=piperFailed?('Detail Piper: '+piperErr):'';
   const t=units.filter(u=>u.type!=='break');const n=units.slice(0,ui).filter(u=>u.type!=='break').length;
   const lab={narr:'Narasi',dialog:'Dialog',thought:'Pikiran',radio:'Radio',sys:'Sistem',break:'Jeda adegan'};
-  $('#ps').textContent=(units[ui]?`${lab[units[ui].type]} • ${Math.min(n+1,t.length)}/${t.length}`:'')+(piperFailed?` ⚠ Piper gagal, pakai suara perangkat (${piperErr.slice(0,220)})`:'');
+  $('#ps').textContent=(units[ui]?`${lab[units[ui].type]} • ${Math.min(n+1,t.length)}/${t.length}`:'')+((piperFailed&&(P.voice===PIPER||P.dvoice===PIPER))?' • suara perangkat (Piper tidak tersedia)':'');
   $('#pt').textContent=playing?(units[ui]?units[ui].say.slice(0,60)||'…':'Selesai'):(keepPlaying?'Memuat bab…':'Siap membaca');
 }
 function ui_state(){$('#pp').textContent=playing?'⏸':'▶';setInfo()}
+
+/* ---------- UI: sembunyi/tampil, daftar bab, slider ---------- */
+document.querySelector('main').addEventListener('click',e=>{
+  if(e.target.closest('button,select,a,input'))return;
+  if(String(getSelection()))return;
+  document.body.classList.toggle('hide');
+});
+function openCh(o){$('#chs').classList.toggle('open',!!o);if(o){const c=$('#chl .cur');if(c)c.scrollIntoView({block:'center'})}}
+function buildCh(){
+  $('#chl').innerHTML=chapters.map((c,i)=>`<div class="chi${i===cur?' cur':''}" onclick="openCh(0);goto(${i})"><div class="chn">${i+1}</div><div>${esc(c.title)}<small>${i===cur?'Sedang dibaca':''}</small></div></div>`).join('');
+}
+let sliding=false;
+function initSlider(){const sl=$('#sl');sl.max=Math.max(0,PI-1);sl.value=0;$('#sl1').textContent=1;$('#sl2').textContent=PI}
+function seek(v){
+  sliding=true;clearTimeout(seek.t);seek.t=setTimeout(()=>sliding=false,600);
+  const i=units.findIndex(u=>u.pi===v+1);if(i<0)return;
+  $('#sl1').textContent=v+1;
+  if(playing){start(i)}else{ui=i;const u=units[i];document.querySelectorAll('p.reading').forEach(e=>e.classList.remove('reading'));if(u.p.tagName==='P')u.p.classList.add('reading');lastP=u.p;centerEl(u.p);setInfo()}
+}
+function syncSlider(){
+  if(sliding||!units.length)return;
+  let v;
+  if(units[ui]&&(playing||ui>0))v=units[ui].pi-1;
+  else{const h=document.documentElement;const m=h.scrollHeight-h.clientHeight;v=Math.round((m>0?h.scrollTop/m:0)*(PI-1))}
+  $('#sl').value=v;$('#sl1').textContent=v+1;
+}
+window.addEventListener('scroll',()=>{if(!playing)requestAnimationFrame(syncSlider)},{passive:true});
 </script>
 </body>
 </html>
