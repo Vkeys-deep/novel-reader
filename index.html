@@ -92,13 +92,19 @@ body.hide #dock{transform:translateY(160%);opacity:0}
 .chi{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;cursor:pointer;font-weight:600;font-size:.92rem}
 .chi:hover{background:var(--bg)}.chi.cur{background:var(--bg);box-shadow:inset 3px 0 0 var(--pri)}
 .chi small{display:block;font-weight:500;color:var(--mut);font-size:.74rem}
+.inp{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:500 .9rem Inter,sans-serif}
+#lib{position:fixed;inset:0;z-index:86;display:none;background:rgba(0,0,0,.5)}#lib.open{display:block}#lib .sheet{padding:16px 14px 22px}
 .chn{flex:none;width:42px;height:42px;border-radius:12px;background:var(--bg);display:grid;place-items:center;font-size:.78rem;color:var(--pri);font-weight:700}
+
+#bar{width:100%;transform-origin:0 50%;transform:scaleX(0);transition:none}
+#chip{display:none!important}
+:root{--cs:65%;--cl:36%}[data-theme=dark]{--cs:78%;--cl:70%}[data-theme=sepia]{--cs:70%;--cl:32%}
 </style>
 </head>
 <body>
 <div id="bar"></div>
 <header><div class="hd">
-  <div class="brand" id="brand">📖 Novel Reader</div>
+  <div class="brand" id="brand" onclick="openLib(1)" style="cursor:pointer">📖 Novel Reader ⌄</div>
   <button class="pill" id="chpill" onclick="openCh(1)">Bab ⌄</button>
 </div></header>
 
@@ -126,6 +132,16 @@ body.hide #dock{transform:translateY(160%);opacity:0}
     <button class="cb nx" onclick="nav(1)" title="Bab berikutnya">›</button>
   </div>
 </div>
+
+<div id="lib" onclick="if(event.target===this)openLib(0)"><div class="sheet">
+  <h3>Perpustakaan <button class="ib" onclick="openLib(0)">Tutup</button></h3>
+  <div id="nvl"></div><hr style="margin:14px 0">
+  <div class="row"><label>Tambah novel — tempel link Google Doc</label><input id="nvUrl" class="inp" placeholder="https://docs.google.com/document/d/…"></div>
+  <div class="row"><label>Judul (opsional)</label><input id="nvTitle" class="inp" placeholder="Otomatis dari nama Doc"></div>
+  <div class="row"><label>Kunci admin</label><input id="nvAdmin" class="inp" type="password" placeholder="ADMIN_KEY dari Code.gs"></div>
+  <button class="ib" style="width:100%;padding:12px" onclick="addNovel()">＋ Tambah novel</button>
+  <div class="hint" id="nvMsg" style="margin-top:8px"></div>
+</div></div>
 
 <div id="chs" onclick="if(event.target===this)openCh(0)"><div class="sheet"><h3>Daftar bab <button class="ib" onclick="openCh(0)">Tutup</button></h3><div id="chl"></div></div></div>
 
@@ -156,7 +172,7 @@ const $=s=>document.querySelector(s);
 const ls=(k,v)=>{try{return v===undefined?localStorage.getItem(k):localStorage.setItem(k,v)}catch(e){return null}};
 const D={theme:'light',font:'Lora',size:18,lh:1.9,rate:1,voice:'',dvoice:'',color:true,scroll:true,auto:true};
 let P=Object.assign({},D,JSON.parse(ls('nv_p')||'{}'));
-let chapters=[],cur=0,units=[],ui=0,playing=false,token=0,voices=[],wake=null,keepPlaying=false;
+let novels=[],novel='',chapters=[],cur=0,units=[],ui=0,playing=false,token=0,voices=[],wake=null,keepPlaying=false;
 
 /* ---------- prefs ---------- */
 function setP(k,v){P[k]=v;ls('nv_p',JSON.stringify(P));applyP();if(k==='rate'&&playing)resume()}
@@ -180,13 +196,15 @@ const API_URL='https://script.google.com/macros/s/AKfycbwbq4ll4M1-UrC90BczvKBUyG
 const API_KEY='989900Loop'; // harus sama dengan API_KEY di Code.gs
 async function api(q){
   const u=new URL(API_URL);
-  Object.entries(Object.assign({k:API_KEY},q)).forEach(([a,b])=>u.searchParams.set(a,b));
+  Object.entries(Object.assign({k:API_KEY,doc:novel},q)).forEach(([a,b])=>{if(b!==''&&b!=null)u.searchParams.set(a,b)});
   const r=await fetch(u);return r.json();
 }
 window.onload=async()=>{
-  applyP();initVoices();window.addEventListener('scroll',prog,{passive:true});
+  applyP();initVoices();window.addEventListener('scroll',onScroll,{passive:true});
   if(API_URL.includes('PASTE'))return fail('Isi API_URL di index.html dengan URL Web App Apps Script.');
-  try{const r=await api({action:'list'});if(!r.ok)return fail(r.error);$('#brand').textContent='📖 '+r.title;initList(r.list)}
+  try{const r=await api({action:'novels',doc:''});if(!r.ok)return fail(r.error);
+    if(!r.novels)return fail('Code.gs belum versi terbaru. Tempel Code.gs baru lalu Deploy → New version.');
+    novels=r.novels;const sv=ls('nv_novel');loadNovel(novels.some(n=>n.id===sv)?sv:novels[0].id)}
   catch(e){fail('Gagal terhubung ke Apps Script: '+e.message)}
 };
 const setStatus=t=>{$('#ps').textContent=t};
@@ -194,19 +212,38 @@ function fail(m){$('#ttl').textContent='Gagal memuat';$('#text').innerHTML='<p s
 function initList(list){
   if(!list||!list.length)return fail('Tidak ada bab. Jalankan menu "Sync bab dari Google Doc" di Sheet.');
   chapters=list;
-  const s=parseInt(ls('nv_ch'));goto(s>=0&&s<list.length?s:0);
+  const n=novels.find(x=>x.id===novel)||{};let loc=null;try{loc=JSON.parse(ls('nv_pos_'+novel)||'null')}catch(e){}
+  let pos=(n.pos&&n.pos.tab)?n.pos:null;if(loc&&(!pos||(loc.ts||0)>(pos.ts||0)))pos=loc;
+  let idx=-1,para=0;
+  if(pos){idx=list.findIndex(c=>c.id===pos.tab);if(idx<0)idx=list.findIndex(c=>c.title===pos.title);if(idx>=0)para=pos.para||0}
+  if(idx<0){const s=parseInt(ls('nv_ch_'+novel));idx=(s>=0&&s<list.length)?s:0}
+  resumePara=para;goto(idx);
 }
 function goto(i,autoplay){
+  if(units.length)flush(false);
   stopAll(true);cur=i;const c=chapters[i];
   $('#ttl').textContent=c.title;$('#chpill').textContent='Bab '+(i+1)+' ⌄';buildCh();$('#sub').textContent=`Bab ${i+1} dari ${chapters.length}`;
-  document.querySelectorAll('.pv').forEach(b=>b.disabled=i===0);document.querySelectorAll('.nx').forEach(b=>b.disabled=i===chapters.length-1);ls('nv_ch',i);
+  document.querySelectorAll('.pv').forEach(b=>b.disabled=i===0);document.querySelectorAll('.nx').forEach(b=>b.disabled=i===chapters.length-1);ls('nv_ch_'+novel,i);
   $('#text').innerHTML='<div class="skl" style="width:100%"></div><div class="skl" style="width:92%"></div><div class="skl" style="width:96%"></div>';
   api({action:'chapter',id:c.id}).then(r=>{
-    if(i!==cur)return;if(!r.ok)return fail(r.error);render(r);window.scrollTo(0,0);if(autoplay)start(0);
+    if(i!==cur)return;if(!r.ok)return fail(r.error);render(r);window.scrollTo(0,0);
+    if(resumePara>1){const k=units.findIndex(u=>u.pi===resumePara);if(k>=0)ui=k;const el=document.querySelector('[data-pi="'+resumePara+'"]');if(el)requestAnimationFrame(()=>{el.scrollIntoView({block:'center'});calcMax();lastV=-1;syncSlider()})}
+    lastPara=resumePara||1;resumePara=0;if(autoplay)start(0);
   }).catch(e=>fail(e.message));
 }
 function nav(d){const n=cur+d;if(n>=0&&n<chapters.length)goto(n)}
-function prog(){const h=document.documentElement;const m=h.scrollHeight-h.clientHeight;$('#bar').style.width=(m>0?h.scrollTop/m*100:0)+'%'}
+let maxScroll=1,lastCalc=0,tick=false,lastV=-1;
+function calcMax(){const h=document.documentElement;maxScroll=Math.max(1,h.scrollHeight-h.clientHeight)}
+function onScroll(){
+  if(tick)return;tick=true;
+  requestAnimationFrame(()=>{
+    tick=false;const n=performance.now();
+    if(n-lastCalc>800){calcMax();lastCalc=n}
+    $('#bar').style.transform='scaleX('+Math.min(1,scrollY/maxScroll)+')';
+    if(!playing)syncSlider();
+  });
+}
+window.addEventListener('resize',calcMax);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 /* ---------- analisis teks: narasi / dialog / pikiran / radio / sistem / pemisah ---------- */
@@ -225,6 +262,7 @@ function tokenize(p){
   return out;
 }
 function sayText(t,x){
+  x=x.replace(/[<>]/g,'');
   if(t==='dialog')return x.replace(/[“”"«»]/g,'');
   if(t==='thought')return x.replace(/^['‘]|['’]$/g,'');
   if(t==='radio')return x.replace(/^[-–—]\s*/,'');
@@ -243,10 +281,11 @@ function chunk(x){ // pecah per kalimat (maks ±220 karakter) agar TTS stabil & 
 let PI=0;
 function render(res){
   units=[];PI=0;const box=$('#text');box.innerHTML='';
+  
   res.paragraphs.forEach(txt=>{
     const toks=tokenize(txt);if(!toks.length)return;const pi=++PI;
-    if(toks[0].t==='break'){const d=document.createElement('div');d.className='brk';d.textContent='✦ ✦ ✦';box.appendChild(d);units.push({el:d,p:d,type:'break',say:'',pi:pi});return}
-    const p=document.createElement('p');
+    if(toks[0].t==='break'){const d=document.createElement('div');d.className='brk';d.dataset.pi=pi;d.textContent='✦ ✦ ✦';box.appendChild(d);units.push({el:d,p:d,type:'break',say:'',pi:pi});return}
+    const p=document.createElement('p');p.dataset.pi=pi;
     toks.forEach(tk=>{
       const seg=document.createElement('span');seg.className='seg '+tk.t;
       if(tk.t==='radio'||tk.t==='sys')p.classList.add('has-'+(tk.t==='radio'?'radio':'sys'));
@@ -362,7 +401,7 @@ function speak(tk){
   if(tk!==token||!playing)return;
   if(ui>=units.length)return finish();
   const u=units[ui];mark(u);
-  if(u.type==='break'||!u.say||!/[\p{L}\p{N}]/u.test(u.say)){return setTimeout(()=>{if(tk===token){ui++;speak(tk)}},u.type==='break'?900:50)}
+  if(u.type==='break'||!u.say||!/[\p{L}\p{N}]/u.test(u.say)){return setTimeout(()=>{if(tk===token){ui++;speak(tk)}},u.type==='break'?900:(/…|\.{2,}/.test(u.say||'')?650:50))}
   const st=STYLE[u.type]||STYLE.narr;const vn=voiceFor(u);
   if(vn===PIPER)return speakPiper(u,st,tk);
   const m=new SpeechSynthesisUtterance(u.say);
@@ -434,7 +473,7 @@ function buildCh(){
   $('#chl').innerHTML=chapters.map((c,i)=>`<div class="chi${i===cur?' cur':''}" onclick="openCh(0);goto(${i})"><div class="chn">${i+1}</div><div>${esc(c.title)}<small>${i===cur?'Sedang dibaca':''}</small></div></div>`).join('');
 }
 let sliding=false;
-function initSlider(){const sl=$('#sl');sl.max=Math.max(0,PI-1);sl.value=0;$('#sl1').textContent=1;$('#sl2').textContent=PI}
+function initSlider(){lastV=-1;requestAnimationFrame(calcMax);const sl=$('#sl');sl.max=Math.max(0,PI-1);sl.value=0;$('#sl1').textContent=1;$('#sl2').textContent=PI}
 function seek(v){
   sliding=true;clearTimeout(seek.t);seek.t=setTimeout(()=>sliding=false,600);
   const i=units.findIndex(u=>u.pi===v+1);if(i<0)return;
@@ -443,12 +482,82 @@ function seek(v){
 }
 function syncSlider(){
   if(sliding||!units.length)return;
-  let v;
-  if(units[ui]&&(playing||ui>0))v=units[ui].pi-1;
-  else{const h=document.documentElement;const m=h.scrollHeight-h.clientHeight;v=Math.round((m>0?h.scrollTop/m:0)*(PI-1))}
-  $('#sl').value=v;$('#sl1').textContent=v+1;
+  const v=(playing&&units[ui])?units[ui].pi-1:Math.round(Math.min(1,scrollY/maxScroll)*(PI-1));
+  if(v===lastV)return;lastV=v;$('#sl').value=v;$('#sl1').textContent=v+1;
 }
-window.addEventListener('scroll',()=>{if(!playing)requestAnimationFrame(syncSlider)},{passive:true});
+
+/* ---------- perpustakaan (multi novel) ---------- */
+const msg=t=>{$('#nvMsg').textContent=t};
+function openLib(o){$('#lib').classList.toggle('open',!!o);if(o){$('#nvAdmin').value=ls('nv_admin')||'';buildLib()}}
+const fmtT=x=>{x=Math.floor(x||0);const h=Math.floor(x/3600),m=Math.floor(x%3600/60);return h?h+' j '+m+' m':m+' m'};
+function buildLib(){
+  const sec=n=>(n.secs||0)+(n.id===novel?pendSecs:0);
+  const tot=novels.reduce((a,n)=>a+sec(n),0);
+  $('#nvl').innerHTML='<div class="hint" style="margin-bottom:8px">⏱ Total waktu membaca semua novel: <b>'+fmtT(tot)+'</b></div>'+novels.map(n=>`<div class="chi${n.id===novel?' cur':''}" onclick="openLib(0);loadNovel('${n.id}')"><div class="chn">📚</div><div style="flex:1;min-width:0">${esc(n.title)}<small>⏱ ${fmtT(sec(n))}${n.pos&&n.pos.title?' • terakhir: '+esc(n.pos.title):''}</small></div><button class="ib" title="Sync bab" onclick="event.stopPropagation();syncNovel('${n.id}')">🔄</button><button class="ib" title="Hapus" onclick="event.stopPropagation();delNovel('${n.id}')">🗑</button></div>`).join('');
+}
+async function loadNovel(id){
+  if(units.length)flush(false);units=[];
+  stopAll(true);novel=id;ls('nv_novel',id);
+  const n=novels.find(x=>x.id===id)||{title:'Novel'};
+  $('#brand').textContent='📖 '+n.title+' ⌄';$('#ttl').textContent='Memuat…';buildLib();
+  try{const r=await api({action:'list'});if(!r.ok)return fail(r.error);initList(r.list)}
+  catch(e){fail('Gagal memuat novel: '+e.message)}
+}
+function adminKey(){
+  let v=($('#nvAdmin').value||'').trim()||ls('nv_admin')||'';
+  if(!v)v=(prompt('Masukkan kunci admin (ADMIN_KEY di Code.gs):')||'').trim();
+  if(v)ls('nv_admin',v);return v;
+}
+function adminErr(r){if(/Kunci admin/.test(r.error||''))ls('nv_admin','');msg(r.error||'Gagal')}
+async function addNovel(){
+  const url=$('#nvUrl').value.trim();if(!url)return msg('Tempel link Google Doc dulu.');
+  const ad=adminKey();if(!ad)return;
+  msg('Menambahkan… (membaca semua tab, mohon tunggu)');
+  try{
+    const r=await api({action:'add',doc:url,title:$('#nvTitle').value.trim(),admin:ad});
+    if(!r.ok)return adminErr(r);
+    novels=r.novels;$('#nvUrl').value='';$('#nvTitle').value='';
+    const id=(url.match(/\/d\/([\w-]+)/)||[])[1]||url;msg('Berhasil ditambahkan.');openLib(0);loadNovel(id);
+  }catch(e){msg('Gagal: '+e.message)}
+}
+async function syncNovel(id){
+  const ad=adminKey();if(!ad)return;msg('Sync bab…');
+  try{const r=await api({action:'sync',doc:id,admin:ad});if(!r.ok)return adminErr(r);msg('Sync selesai: '+r.list.length+' bab.');if(id===novel){openLib(0);loadNovel(id)}}
+  catch(e){msg('Gagal: '+e.message)}
+}
+async function delNovel(id){
+  if(!confirm('Hapus novel ini dari perpustakaan? Total waktu baca & posisi novel ini ikut terhapus dari Sheet. (Google Doc tidak ikut terhapus)'))return;
+  const ad=adminKey();if(!ad)return;
+  try{const r=await api({action:'remove',doc:id,admin:ad});if(!r.ok)return adminErr(r);
+    novels=r.novels;buildLib();msg('Novel dihapus.');if(id===novel)loadNovel(novels[0].id)}
+  catch(e){msg('Gagal: '+e.message)}
+}
+
+/* ---------- posisi baca & total waktu (disimpan ke Sheet) ---------- */
+let resumePara=0,lastPara=1,pendSecs=0,lastAct=Date.now(),lastSent={tab:'',para:-1};
+['scroll','touchstart','pointerdown','keydown'].forEach(ev=>addEventListener(ev,()=>{lastAct=Date.now()},{passive:true}));
+setInterval(()=>{if(document.visibilityState==='visible'&&chapters.length&&(playing||Date.now()-lastAct<60000))pendSecs+=5},5000);
+setInterval(()=>flush(false),30000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush(true)});
+addEventListener('pagehide',()=>flush(true));
+function curPara(){
+  if(playing&&units[ui])return units[ui].pi;
+  const el=document.elementFromPoint(innerWidth/2,innerHeight*0.45);
+  const p=el&&el.closest&&el.closest('[data-pi]');return p?+p.dataset.pi:lastPara;
+}
+function flush(){
+  if(!novel||!chapters[cur]||!units.length)return;
+  const c=chapters[cur],para=curPara();lastPara=para;
+  const pos={tab:c.id,title:c.title,para:para,ts:Date.now()};
+  ls('nv_pos_'+novel,JSON.stringify(pos));
+  const secs=pendSecs;
+  if(!secs&&lastSent.tab===c.id&&lastSent.para===para)return;
+  pendSecs=0;lastSent={tab:c.id,para:para};
+  const n=novels.find(x=>x.id===novel);if(n){n.secs=(n.secs||0)+secs;n.pos=pos}
+  const u=new URL(API_URL);
+  Object.entries({k:API_KEY,action:'progress',doc:novel,tab:c.id,title:c.title,para:para,secs:secs}).forEach(([a,b])=>u.searchParams.set(a,b));
+  fetch(u,{keepalive:true}).catch(()=>{pendSecs+=secs});
+}
 </script>
 </body>
 </html>
